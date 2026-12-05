@@ -69,6 +69,14 @@ class StorePage(BaseScreen):
             self.main_menu_button.handle_event(event)
             return
 
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_LEFT:
+                self.state.move_player(-1)
+                return
+            if event.key == pygame.K_RIGHT:
+                self.state.move_player(1)
+                return
+
         for aisle in self.aisles:
             if aisle.handle_event(event):
                 break
@@ -80,7 +88,7 @@ class StorePage(BaseScreen):
         draw_avatar(
             surface,
             get_avatar(self.state.avatar_id),
-            (config.WIDTH // 2, config.HEIGHT - 170),
+            self._avatar_position(),
             size=100,
         )
         self.hud.draw(surface)
@@ -132,6 +140,20 @@ class StorePage(BaseScreen):
             )
             self.continue_button.draw(surface)
             self.main_menu_button.draw(surface)
+
+    def _focused_aisle(self):
+        focused_id = self.state.focused_aisle_id
+        for aisle in self.aisles:
+            if aisle.aisle_id == focused_id:
+                return aisle
+        return self.aisles[0] if self.aisles else None
+
+    def _avatar_position(self):
+        aisle = self._focused_aisle()
+        if aisle is None:
+            return (config.WIDTH // 2, config.HEIGHT - 170)
+        # Stand at the front (bottom) of the aisle the player is facing.
+        return (aisle.rect.centerx, aisle.rect.bottom + 28)
 
     def _draw_order_result(self, surface, popup_rect):
         result = self.state.validate_cart()

@@ -11,7 +11,7 @@ from screens.base_screen import BaseScreen, MenuButton, draw_text
 STEPS = [
     "1. You're a grocery shopper with a customer's order to fill.",
     "2. Pick your avatar, then head into the store.",
-    "3. Click an aisle on the store map to walk into it.",
+    "3. Use the arrow keys to walk to an aisle, then click it to go in.",
     "4. Find the items on the grocery list and add them to your cart.",
     "5. Check out, then drive to the customer's house to deliver.",
     "6. Watch the timer! Faster deliveries earn bigger tips.",

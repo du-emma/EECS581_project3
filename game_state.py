@@ -28,6 +28,7 @@ class GameState:
         self.screen = MENU
         self.avatar_id = None
         self.current_aisle_id = None
+        self.player_aisle_index = 0
         self.volume = 50  # 0–100
         self.running = True
         self.cart_open = False
@@ -42,7 +43,38 @@ class GameState:
     def select_aisle(self, aisle_id):
         # Moves the avatar to the clicked aisle and opens the aisle view.
         self.current_aisle_id = aisle_id
+        self.stand_in_front_of(aisle_id)
         self.change_screen(AISLE)
+
+    @staticmethod
+    def aisle_order():
+        """Aisle ids left-to-right on the store map."""
+        from data.aisles import AISLES
+
+        return tuple(aisle["id"] for aisle in sorted(AISLES, key=lambda a: a["rect"][0]))
+
+    @property
+    def focused_aisle_id(self):
+        order = self.aisle_order()
+        if not order:
+            return None
+        index = max(0, min(self.player_aisle_index, len(order) - 1))
+        return order[index]
+
+    def move_player(self, steps):
+        """Move one aisle left (negative) or right (positive). Stays on the map."""
+        order = self.aisle_order()
+        if not order:
+            return self.focused_aisle_id
+        self.player_aisle_index = max(
+            0, min(self.player_aisle_index + steps, len(order) - 1)
+        )
+        return self.focused_aisle_id
+
+    def stand_in_front_of(self, aisle_id):
+        order = self.aisle_order()
+        if aisle_id in order:
+            self.player_aisle_index = order.index(aisle_id)
 
     def start_game(self):
         # A new shopping session: build a fresh order, then it stays fixed.

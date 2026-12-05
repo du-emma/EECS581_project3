@@ -316,5 +316,28 @@ class GameStateCartValidationTests(unittest.TestCase):
         self.assertFalse(result["matches"])
 
 
+class GameStatePlayerMovementTests(unittest.TestCase):
+    def test_starts_in_front_of_the_leftmost_aisle(self):
+        state = GameState()
+        order = state.aisle_order()
+        self.assertTrue(order)
+        self.assertEqual(state.focused_aisle_id, order[0])
+
+    def test_arrows_move_one_aisle_and_stop_at_the_ends(self):
+        state = GameState()
+        order = state.aisle_order()
+        self.assertGreaterEqual(len(order), 2)
+
+        state.move_player(1)
+        self.assertEqual(state.focused_aisle_id, order[1])
+        state.move_player(-1)
+        self.assertEqual(state.focused_aisle_id, order[0])
+
+        state.move_player(-4)
+        self.assertEqual(state.focused_aisle_id, order[0])
+        state.move_player(20)
+        self.assertEqual(state.focused_aisle_id, order[-1])
+
+
 if __name__ == "__main__":
     unittest.main()

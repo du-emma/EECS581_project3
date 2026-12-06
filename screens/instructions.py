@@ -16,6 +16,7 @@ STEPS = [
     "5. Check out, then drive to the customer's house to deliver.",
     "6. Watch the timer! Faster deliveries earn bigger tips.",
     "7. Spend your earnings on power-ups to shop even faster.",
+    "8. Finish 8 orders per day, then continue to the next day.",
 ]
 
 

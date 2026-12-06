@@ -65,6 +65,9 @@ def main():
     while state.running:
         dt = clock.tick(config.FPS) / 1000
         state.update(dt)
+        if state.screen != current_name:
+            current_name = state.screen
+            current = make_screen(state)
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:

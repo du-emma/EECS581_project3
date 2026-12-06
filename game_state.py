@@ -15,6 +15,7 @@ AISLE = "aisle"
 # R9 order generation settings
 MIN_ORDER_ITEMS = 3      # distinct products per order (acceptance: "multiple items")
 MAX_ORDER_ITEMS = 5
+ORDERS_PER_DAY = 8
 QUANTITY_CHOICES = (1, 2, 3)
 QUANTITY_WEIGHTS = (5, 3, 2)   # small quantities are more common
 
@@ -36,6 +37,8 @@ class GameState:
         self.volume = 50  # 0–100
         self.running = True
         self.cart_open = False
+        self.day = 1
+        self.orders_started_today = 0
         self.reset_order()
 
     def change_screen(self, screen_name):
@@ -82,22 +85,40 @@ class GameState:
 
     def start_game(self):
         # A new shopping session: build a fresh order, then it stays fixed.
+        self.day = 1
+        self.orders_started_today = 0
         self.reset_order()
         self._restock()
         self.generate_order()
+        self.orders_started_today += 1
         self._order_started = True
         self.change_screen(AVATAR_SELECT)
 
     def play_again(self):
         """Start a fresh order while preserving the selected avatar."""
+        if not self.order_finished or self.orders_started_today >= ORDERS_PER_DAY:
+            return
         avatar_id = self.avatar_id
         previous = self.order_signature()
         self.reset_order()
         self.avatar_id = avatar_id
         self._restock()
         self.generate_order(previous)
+        self.orders_started_today += 1
         self._order_started = True
         self.change_screen(STORE)
+
+    @property
+    def day_finished(self):
+        return self.order_finished and self.orders_started_today >= ORDERS_PER_DAY
+
+    def next_day(self):
+        """Start the next day after all of today's orders have finished."""
+        if not self.day_finished:
+            return
+        self.day += 1
+        self.orders_started_today = 0
+        self.play_again()
 
     # ----- R9: randomized order generation -----
 

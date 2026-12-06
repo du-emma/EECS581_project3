@@ -2,6 +2,8 @@
 
 A shopping and delivery game: navigate a grocery store, collect the items on a customer's list, and deliver them before time runs out. Built with Python and pygame.
 
+Each day has eight orders. The clipboard marks the last order; after its results, choose to return to the menu or continue to a new day with eight more orders.
+
 ## Running the game
 
 ```

@@ -13,6 +13,7 @@
 import pygame
 
 import config
+import game_state
 
 
 def checklist_rows(state):
@@ -45,11 +46,15 @@ class Checklist:
         self.width = width
         self._fonts = {}
 
-    def _font(self, size):
+    def _font(self, size, emphasized=False):
         size = max(10, int(size))
-        if size not in self._fonts:
-            self._fonts[size] = pygame.font.Font(None, size)
-        return self._fonts[size]
+        key = (size, emphasized)
+        if key not in self._fonts:
+            font = pygame.font.Font(None, size)
+            font.set_bold(emphasized)
+            font.set_underline(emphasized)
+            self._fonts[key] = font
+        return self._fonts[key]
 
     def height_for(self, state):
         return 90 + len(state.order_items) * 40 + 36
@@ -73,7 +78,10 @@ class Checklist:
 
         title_h = min(34, area.height * 0.13)
         footer_h = min(26, area.height * 0.09)
-        row_h = min(40.0, (area.height - title_h - footer_h) / max(n, 1))
+        last_order = (n and state.orders_started_today == game_state.ORDERS_PER_DAY
+                      and not state.order_finished)
+        notice_h = min(34, area.height * 0.17) if last_order else 0
+        row_h = min(40.0, (area.height - title_h - footer_h - notice_h - 4) / max(n, 1))
 
         title = self._fit("Grocery List", area.width, title_h * 0.95)
         surface.blit(title, (area.left, area.top))
@@ -86,7 +94,15 @@ class Checklist:
         if n:
             summary = self._fit(checklist_summary(state), area.width,
                                 footer_h * 0.85, config.TEXT_MUTED)
-            surface.blit(summary, (area.left, min(y + 2, area.bottom - summary.get_height())))
+            surface.blit(summary, (area.left, min(
+                y + 2, area.bottom - notice_h - summary.get_height()
+            )))
+
+        if last_order:
+            for i, text in enumerate(("This is the last order", "of the day!")):
+                notice = self._fit(text, area.width, notice_h * 0.55, config.ACCENT,
+                                   emphasized=True)
+                surface.blit(notice, (area.left, area.bottom - notice_h + i * notice_h / 2))
 
     def draw_compact(self, surface, state, rect):
         """Horizontal strip of chips (check + name + collected/required).
@@ -107,12 +123,12 @@ class Checklist:
             self._draw_row(surface, row, int(left + i * chip_w), rect.top,
                            int(chip_w) - 14, rect.height, font_size=28, radius=12, inline_qty=True)
 
-    def _fit(self, text, max_width, size, color=None):
+    def _fit(self, text, max_width, size, color=None, emphasized=False):
         """Render text, shrinking the font until it fits max_width."""
         color = color or config.TEXT
         size = int(size)
         while True:
-            img = self._font(size).render(text, True, color)
+            img = self._font(size, emphasized).render(text, True, color)
             if img.get_width() <= max_width or size <= 12:
                 return img
             size -= 2

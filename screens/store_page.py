@@ -29,7 +29,10 @@ class StorePage(BaseScreen):
         ]
         self.hud = HudPlaceholders(state)
         self.paused = False
+        self.show_day_end = False
         center_x = config.WIDTH // 2
+        result_action = (center_x, config.HEIGHT // 2 + 142)
+        result_menu = (center_x, config.HEIGHT // 2 + 206)
         self.continue_button = Button(
             "Continue",
             (center_x, config.HEIGHT // 2 + 35),
@@ -41,20 +44,41 @@ class StorePage(BaseScreen):
             lambda: self.state.change_screen(game_state.MENU),
         )
         self.play_again_button = Button(
-            "Play Again",
-            (center_x, config.HEIGHT // 2 + 35),
+            "Next Order",
+            result_action,
             self.state.play_again,
+        )
+        self.results_continue_button = Button(
+            "Continue",
+            result_action,
+            lambda: setattr(self, "show_day_end", True),
+        )
+        self.next_day_button = Button(
+            "Continue to Next Day",
+            (center_x, config.HEIGHT // 2 - 35),
+            self._next_day,
+        )
+        self.day_main_menu_button = Button(
+            "Main Menu",
+            (center_x, config.HEIGHT // 2 + 35),
+            lambda: self.state.change_screen(game_state.MENU),
         )
         self.expired_main_menu_button = Button(
             "Main Menu",
-            (center_x, config.HEIGHT // 2 + 115),
+            result_menu,
             lambda: self.state.change_screen(game_state.MENU),
         )
 
     def handle_event(self, event):
         if self.state.order_finished:
-            self.play_again_button.handle_event(event)
-            self.expired_main_menu_button.handle_event(event)
+            if self.show_day_end:
+                self.next_day_button.handle_event(event)
+                self.day_main_menu_button.handle_event(event)
+            elif self.state.day_finished:
+                self.results_continue_button.handle_event(event)
+            else:
+                self.play_again_button.handle_event(event)
+                self.expired_main_menu_button.handle_event(event)
             return
 
         if not self.paused and self.hud.handle_event(event):
@@ -104,16 +128,20 @@ class StorePage(BaseScreen):
             pygame.draw.rect(
                 surface, config.CARD_BORDER, popup_rect, width=3, border_radius=16
             )
-            self._draw_results(surface, popup_rect)
-            self._draw_order_result(surface, popup_rect)
-            self.play_again_button.rect.center = (
-                popup_rect.centerx, popup_rect.bottom - 108
-            )
-            self.expired_main_menu_button.rect.center = (
-                popup_rect.centerx, popup_rect.bottom - 44
-            )
-            self.play_again_button.draw(surface)
-            self.expired_main_menu_button.draw(surface)
+            if self.show_day_end:
+                draw_text(surface, "No new orders today", config.HEADING_SIZE,
+                          (popup_rect.centerx, popup_rect.top + 110), config.ACCENT)
+                action_button = self.next_day_button
+            else:
+                self._draw_results(surface, popup_rect)
+                self._draw_order_result(surface, popup_rect)
+                action_button = (self.results_continue_button if self.state.day_finished
+                                 else self.play_again_button)
+            action_button.draw(surface)
+            if self.show_day_end:
+                self.day_main_menu_button.draw(surface)
+            elif not self.state.day_finished:
+                self.expired_main_menu_button.draw(surface)
         elif self.paused:
             overlay = pygame.Surface((config.WIDTH, config.HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 160))
@@ -127,6 +155,10 @@ class StorePage(BaseScreen):
             )
             self.continue_button.draw(surface)
             self.main_menu_button.draw(surface)
+
+    def _next_day(self):
+        self.state.next_day()
+        self.show_day_end = False
 
     def _focused_aisle(self):
         focused_id = self.state.focused_aisle_id

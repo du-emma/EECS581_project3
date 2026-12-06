@@ -3,6 +3,7 @@
 
 import os
 import unittest
+from unittest.mock import Mock, patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
@@ -62,7 +63,11 @@ class TestR9(OrderTestCase):
         self.state.choose_avatar("a2")
         for _ in range(50):
             before = self.state.order_signature()
-            self.state.play_again()
+            self.state.checkout()
+            if self.state.day_finished:
+                self.state.next_day()
+            else:
+                self.state.play_again()
             self.assertNotEqual(before, self.state.order_signature())
             self.assertEqual(self.state.avatar_id, "a2")
 
@@ -97,6 +102,153 @@ class TestStock(OrderTestCase):
             for o in self.state.order_items:
                 self.assertNotEqual(o["item_id"], 1)           # out of stock
                 self.assertLessEqual(o["required_quantity"], limits[o["item_id"]])
+
+
+class TestDailyOrders(OrderTestCase):
+    def finish_day(self, checkout_last=False):
+        order_ids = []
+        for index in range(game_state.ORDERS_PER_DAY):
+            order_ids.append(self.state.order_id)
+            if index % 2 and not (checkout_last and index == 7):
+                self.state.update(self.state.ORDER_DURATION)
+            else:
+                self.state.checkout()
+            self.assertEqual(self.state.day_finished, index == 7)
+            if index < 7:
+                self.state.play_again()
+        self.assertEqual(len(set(order_ids)), 8)
+
+    def test_limit_next_day_and_new_game(self):
+        self.state.start_game()
+        self.state.choose_avatar("a2")
+        first_order = self.state.order_id
+        self.state.next_day()
+        self.state.play_again()
+        self.assertEqual(self.state.order_id, first_order)
+        self.assertEqual(self.state.day, 1)
+
+        self.finish_day()
+        last_order = self.state.order_id
+        self.state.play_again()
+        self.state.play_again()
+        self.assertEqual(self.state.order_id, last_order)
+        self.assertFalse(self.state.can_checkout)
+
+        self.state.next_day()
+        self.assertEqual(self.state.day, 2)
+        self.assertEqual(self.state.orders_started_today, 1)
+        self.assertEqual(self.state.avatar_id, "a2")
+        self.assertNotEqual(self.state.order_id, last_order)
+        self.assertTrue(self.state.can_checkout)
+        self.finish_day()
+        self.state.start_game()
+        self.assertEqual(self.state.day, 1)
+        self.assertEqual(self.state.orders_started_today, 1)
+
+    def test_end_of_day_buttons(self):
+        import pygame
+        import config
+        from screens.store_page import StorePage
+
+        pygame.init()
+        surface = pygame.display.set_mode((config.WIDTH, config.HEIGHT))
+        self.state.start_game()
+        self.finish_day()
+        page = StorePage(self.state)
+        from screens.base_screen import draw_text
+        with patch("screens.store_page.draw_text", wraps=draw_text) as draw:
+            page.draw(surface)
+        self.assertIn("Time's Up!", [call.args[1] for call in draw.call_args_list])
+        self.assertNotIn("No new orders today", [call.args[1] for call in draw.call_args_list])
+        self.assertEqual(self.state.day, 1)
+        page.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, button=1, pos=page.results_continue_button.rect.center
+        ))
+        with patch("screens.store_page.draw_text", wraps=draw_text) as draw:
+            page.draw(surface)
+        texts = [call.args[1] for call in draw.call_args_list]
+        self.assertIn("No new orders today", texts)
+        self.assertNotIn("Time's Up!", texts)
+        self.assertEqual(page.next_day_button.text, "Continue to Next Day")
+        self.assertEqual(page.next_day_button.rect.centerx, config.WIDTH // 2)
+        self.assertEqual(page.day_main_menu_button.rect.centerx, config.WIDTH // 2)
+        self.assertEqual(
+            (page.next_day_button.rect.centery + page.day_main_menu_button.rect.centery) // 2,
+            config.HEIGHT // 2,
+        )
+        self.assertFalse(page.next_day_button.rect.colliderect(page.day_main_menu_button.rect))
+        page.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, button=1, pos=page.next_day_button.rect.center
+        ))
+        self.assertEqual(self.state.day, 2)
+        self.assertTrue(self.state.can_checkout)
+
+        self.finish_day(checkout_last=True)
+        with patch("screens.store_page.draw_text", wraps=draw_text) as draw:
+            page.draw(surface)
+        self.assertIn("Checked Out Early", [call.args[1] for call in draw.call_args_list])
+        page.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, button=1, pos=page.results_continue_button.rect.center
+        ))
+        page.draw(surface)
+        page.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, button=1, pos=page.day_main_menu_button.rect.center
+        ))
+        self.assertEqual(self.state.screen, game_state.MENU)
+        self.assertTrue(self.state.day_finished)
+
+    def test_last_order_notice_on_clipboard(self):
+        import pygame
+        from components.checklist import Checklist
+
+        pygame.init()
+        self.state.start_game()
+        checklist = Checklist()
+        rect = pygame.Rect(0, 0, 206, 272)
+        surface = Mock()
+        original_fit = checklist._fit
+        rendered = {}
+        styles = {}
+
+        def capture(text, *args, **kwargs):
+            image = original_fit(text, *args, **kwargs)
+            rendered[text] = image
+            styles[text] = kwargs
+            return image
+
+        def draw():
+            rendered.clear()
+            surface.reset_mock()
+            with patch.object(checklist, "_fit", side_effect=capture), \
+                    patch.object(checklist, "_draw_row"):
+                checklist.draw_in_rect(surface, self.state, rect)
+
+        draw()
+        self.assertNotIn("This is the last order", rendered)
+        for _ in range(7):
+            self.state.checkout()
+            self.state.play_again()
+        self.state.set_order([(product, 1) for product in PRODUCTS[:5]])
+        draw()
+        self.assertIn("This is the last order", rendered)
+        self.assertIn("of the day!", rendered)
+        self.assertTrue(styles["This is the last order"]["emphasized"])
+        self.assertTrue(styles["of the day!"]["emphasized"])
+        font = checklist._font(18, emphasized=True)
+        self.assertTrue(font.get_bold())
+        self.assertTrue(font.get_underline())
+        positions = {id(call.args[0]): call.args[1] for call in surface.blit.call_args_list}
+        summary = rendered[checklist_summary(self.state)]
+        first = rendered["This is the last order"]
+        second = rendered["of the day!"]
+        self.assertLessEqual(positions[id(summary)][1] + summary.get_height(), positions[id(first)][1])
+        self.assertLessEqual(positions[id(first)][1] + first.get_height(), positions[id(second)][1])
+        self.assertLessEqual(positions[id(second)][1] + second.get_height(), rect.bottom)
+
+        self.state.checkout()
+        self.state.next_day()
+        draw()
+        self.assertNotIn("This is the last order", rendered)
 
 
 class TestR10(OrderTestCase):

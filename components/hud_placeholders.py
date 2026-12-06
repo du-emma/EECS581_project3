@@ -7,8 +7,9 @@ import os
 import pygame
 
 import config
+from components.checklist import Checklist
+from components.checkout import Checkout
 from components.shopping_cart import ShoppingCart
-from components.checklist import Checklist 
 from screens.base_screen import draw_text
 
 
@@ -16,7 +17,7 @@ class HudPlaceholders:
     def __init__(self, state, show_clipboard=True, on_stock_changed=None):
         self.state = state
         self.show_clipboard = show_clipboard
-        self.timer_rect = pygame.Rect(24, 24, 180, 118)
+        self.timer_rect = pygame.Rect(24, 24, 136, 72)
         clipboard_path = os.path.join(config.STORE_DIR, "Clipboard.png")
         self.clipboard_image = pygame.image.load(clipboard_path).convert_alpha()
         self.clipboard_rect = self.clipboard_image.get_rect(
@@ -27,14 +28,21 @@ class HudPlaceholders:
         )
         self.cart = ShoppingCart(state, self.earnings_rect, on_stock_changed)
         self.checklist = Checklist()
+        self.checkout = Checkout(state, self.cart.icon_rect)
 
     def draw(self, surface):
         self._draw_panel(surface, self.timer_rect)
+        if self.state.order_expired:
+            label = "TIME'S UP"
+        elif self.state.order_checked_out:
+            label = "CHECKED OUT"
+        else:
+            label = "TIME"
         draw_text(
             surface,
-            "TIMER",
-            config.BODY_SIZE,
-            (self.timer_rect.centerx, 47),
+            label,
+            22,
+            (self.timer_rect.centerx, self.timer_rect.top + 18),
             config.ACCENT,
         )
         seconds = math.ceil(self.state.remaining)
@@ -42,18 +50,10 @@ class HudPlaceholders:
         draw_text(
             surface,
             timer_text,
-            config.HEADING_SIZE,
-            (self.timer_rect.centerx, 84),
+            44,
+            (self.timer_rect.centerx, self.timer_rect.top + 48),
             config.TEXT,
         )
-        if self.state.order_expired:
-            draw_text(
-                surface,
-                "ORDER EXPIRED",
-                21,
-                (self.timer_rect.centerx, 124),
-                config.SELECTED,
-            )
 
         if self.show_clipboard:
             surface.blit(self.clipboard_image, self.clipboard_rect)
@@ -73,8 +73,11 @@ class HudPlaceholders:
             config.TEXT,
         )
         self.cart.draw(surface)
+        self.checkout.draw(surface)
 
     def handle_event(self, event):
+        if self.checkout.handle_event(event):
+            return True
         return self.cart.handle_event(event)
 
     @staticmethod

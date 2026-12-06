@@ -52,7 +52,7 @@ class StorePage(BaseScreen):
         )
 
     def handle_event(self, event):
-        if self.state.order_expired:
+        if self.state.order_finished:
             self.play_again_button.handle_event(event)
             self.expired_main_menu_button.handle_event(event)
             return
@@ -93,31 +93,18 @@ class StorePage(BaseScreen):
         )
         self.hud.draw(surface)
 
-        if self.state.order_expired:
+        if self.state.order_finished:
             overlay = pygame.Surface((config.WIDTH, config.HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 170))
             surface.blit(overlay, (0, 0))
 
-            popup_rect = pygame.Rect(0, 0, 520, 400)
+            popup_rect = pygame.Rect(0, 0, 520, 500)
             popup_rect.center = (config.WIDTH // 2, config.HEIGHT // 2)
             pygame.draw.rect(surface, config.CARD, popup_rect, border_radius=16)
             pygame.draw.rect(
                 surface, config.CARD_BORDER, popup_rect, width=3, border_radius=16
             )
-            draw_text(
-                surface,
-                "Time's Up!",
-                config.HEADING_SIZE,
-                (popup_rect.centerx, popup_rect.top + 48),
-                config.ACCENT,
-            )
-            draw_text(
-                surface,
-                f"You earned ${self.state.earnings:.2f}",
-                config.BODY_SIZE,
-                (popup_rect.centerx, popup_rect.top + 92),
-                config.TEXT,
-            )
+            self._draw_results(surface, popup_rect)
             self._draw_order_result(surface, popup_rect)
             self.play_again_button.rect.center = (
                 popup_rect.centerx, popup_rect.bottom - 108
@@ -155,17 +142,65 @@ class StorePage(BaseScreen):
         # Stand at the front (bottom) of the aisle the player is facing.
         return (aisle.rect.centerx, aisle.rect.bottom + 28)
 
+    def _draw_results(self, surface, popup):
+        """Title + pay breakdown for when the order ends (time's up or checkout)."""
+        result = self.state.result_summary()
+        if self.state.order_expired:
+            title, subtitle = "Time's Up!", "The order timer ran out"
+        elif result["complete"]:
+            title, subtitle = "Order Complete!", f"Finished in {result['elapsed']:.1f}s"
+        else:
+            title, subtitle = "Checked Out Early", f"Checked out after {result['elapsed']:.1f}s"
+        draw_text(surface, title, config.HEADING_SIZE, (popup.centerx, popup.top + 46), config.ACCENT)
+        draw_text(surface, subtitle, 26, (popup.centerx, popup.top + 84), config.TEXT_MUTED)
+
+        wrong = []
+        if result["missing_units"]:
+            wrong.append(f"{result['missing_units']} missing")
+        if result["extra_units"]:
+            wrong.append(f"{result['extra_units']} extra")
+        penalty_label = "Penalty" + (f" ({', '.join(wrong)})" if wrong else "")
+        rows = [
+            ("Speed payout", f"${result['payout']:.2f}"),
+            ("Accuracy tip", f"${result['tip']:.2f}"),
+            (penalty_label, f"-${result['penalty']:.2f}" if result["penalty"] else "$0.00"),
+        ]
+        left, right = popup.left + 40, popup.right - 40
+        y = popup.top + 128
+        font = pygame.font.Font(None, 30)
+        for label, value in rows:
+            surface.blit(font.render(label, True, config.TEXT), (left, y - 10))
+            image = font.render(value, True, config.TEXT)
+            surface.blit(image, image.get_rect(topright=(right, y - 10)))
+            y += 34
+        pygame.draw.line(surface, config.CARD_BORDER, (left, y), (right, y), 2)
+        big = pygame.font.Font(None, 40)
+        surface.blit(big.render("Total", True, config.ACCENT), (left, y + 12))
+        image = big.render(f"${result['earnings']:.2f}", True, config.ACCENT)
+        surface.blit(image, image.get_rect(topright=(right, y + 12)))
+
     def _draw_order_result(self, surface, popup_rect):
         result = self.state.validate_cart()
+        y = popup_rect.top + 304
         if result["matches"]:
             draw_text(
                 surface,
                 "Cart matches the order",
                 26,
-                (popup_rect.centerx, popup_rect.top + 140),
+                (popup_rect.centerx, y),
                 (52, 118, 62),
             )
             return
+
+        if result["missing"]:
+            names = ", ".join(
+                f"{m['item_name'].title()} (-{m['shortfall']})"
+                for m in result["missing"]
+            )
+            self._draw_result_line(
+                surface, f"Missing: {names}", y, (170, 105, 20), popup_rect
+            )
+            y += 24
 
         if result["incorrect"]:
             names = ", ".join(
@@ -175,7 +210,7 @@ class StorePage(BaseScreen):
             self._draw_result_line(
                 surface,
                 f"Incorrect: {names}",
-                popup_rect.top + 140,
+                y,
                 (180, 55, 70),
                 popup_rect,
             )

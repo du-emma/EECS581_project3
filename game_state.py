@@ -18,6 +18,10 @@ MAX_ORDER_ITEMS = 5
 QUANTITY_CHOICES = (1, 2, 3)
 QUANTITY_WEIGHTS = (5, 3, 2)   # small quantities are more common
 
+# Slowest speed tier. Finishing early only earns a faster tier when the order
+# is complete, so checking out with an empty cart can't be profitable.
+LOWEST_SPEED_PAYOUT = 20
+
 _order_ids = itertools.count(1)
 
 
@@ -388,17 +392,77 @@ class GameState:
         return self.wrong_unit_count * 5
 
     @property
+    def order_complete(self):
+        """True when every ordered item has at least its requested quantity."""
+        return bool(self.order_items) and all(
+            r["complete"] for r in self.order_progress()
+        )
+
+    @property
+    def effective_payout(self):
+        """Speed payout actually earned: the time tier needs a complete order."""
+        return self.speed_payout if self.order_complete else LOWEST_SPEED_PAYOUT
+
+    def _compute_result(self):
+        payout = self.effective_payout
+        tip = self.tip
+        penalty = self.penalty
+        return {
+            "elapsed": self._elapsed,
+            "complete": self.order_complete,
+            "payout": payout,
+            "tip": tip,
+            "penalty": penalty,
+            "missing_units": self.missing_units,
+            "extra_units": self.extra_units,
+            "earnings": max(0, payout + tip - penalty),
+        }
+
+    def result_summary(self):
+        """Breakdown of the order's pay (frozen once the order is settled)."""
+        return self._settled_result or self._compute_result()
+
+    @property
     def earnings(self):
         if self._order_settled:
             return self.settled_earnings
-        return max(0, self.speed_payout + self.tip - self.penalty)
+        return self._compute_result()["earnings"]
 
     def settle_order(self):
         if not self._order_settled:
-            self.settled_earnings = max(
-                0, self.speed_payout + self.tip - self.penalty
-            )
+            self._settled_result = self._compute_result()
+            self.settled_earnings = self._settled_result["earnings"]
             self._order_settled = True
+        return self.settled_earnings
+
+    # ----- early checkout -----
+
+    @property
+    def can_checkout(self):
+        return self._order_started and not self._order_settled and bool(self.order_items)
+
+    @property
+    def order_checked_out(self):
+        return self._order_checked_out
+
+    @property
+    def order_finished(self):
+        """The order is over, either checked out early or timed out."""
+        return self._order_expired or self._order_checked_out
+
+    def checkout(self):
+        """Finish the order early: stop the clock, settle pay, show the results.
+
+        Pay uses the current timer tier (faster = bigger payout, only if the
+        order is complete), plus the accuracy tip, minus $5 per missing or
+        extra unit.
+        """
+        if not self.can_checkout:
+            return None
+        self._order_checked_out = True
+        self.close_cart()
+        self.settle_order()
+        self.change_screen(STORE)
         return self.settled_earnings
 
     def reset_order(self):
@@ -409,8 +473,10 @@ class GameState:
         self._elapsed = 0.0
         self._order_started = False
         self._order_expired = False
+        self._order_checked_out = False
         self._order_settled = False
         self.settled_earnings = None
+        self._settled_result = None
 
     def quit(self):
         self.running = False

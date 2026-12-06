@@ -250,6 +250,37 @@ class TestDailyOrders(OrderTestCase):
         draw()
         self.assertNotIn("This is the last order", rendered)
 
+    def test_rush_hour_order_sizes(self): #this tests normal orders, rush-hour orders, 
+        self.state.start_game()           #the 8th order, and the start of the next day
+
+        for order_number in range(1, 9):
+            count = len(self.state.order_items)
+
+            self.assertEqual(
+                self.state.orders_started_today,
+                order_number
+            )
+
+            if 5 <= order_number <= 7:
+                self.assertGreaterEqual(count, 5)
+                self.assertLessEqual(count, 9)
+            else:
+                self.assertGreaterEqual(count, 3)
+                self.assertLessEqual(count, 5)
+
+            if order_number < 8:
+                self.state.checkout()
+                self.state.play_again()
+
+        # Check that rush hour resets on the next day
+        self.state.checkout()
+        self.state.next_day()
+
+        self.assertEqual(self.state.day, 2)
+        self.assertEqual(self.state.orders_started_today, 1)
+        self.assertGreaterEqual(len(self.state.order_items), 3)
+        self.assertLessEqual(len(self.state.order_items), 5)
+
 
 class TestR10(OrderTestCase):
     def setUp(self):

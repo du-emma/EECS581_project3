@@ -1,4 +1,4 @@
-﻿# Owner: Emma, Arpa
+﻿# Owner: Emma, Arpa, Serom
 # Shared game state that any screen or component can read and change.
 
 import itertools
@@ -13,8 +13,10 @@ STORE = "store"
 AISLE = "aisle"
 
 # R9 order generation settings
-MIN_ORDER_ITEMS = 3      # distinct products per order (acceptance: "multiple items")
+MIN_ORDER_ITEMS = 3      # distinct products per order
 MAX_ORDER_ITEMS = 5
+RUSH_HOUR_MIN_ORDER_ITEMS = 5
+RUSH_HOUR_MAX_ORDER_ITEMS = 9
 ORDERS_PER_DAY = 8
 QUANTITY_CHOICES = (1, 2, 3)
 QUANTITY_WEIGHTS = (5, 3, 2)   # small quantities are more common
@@ -134,7 +136,17 @@ class GameState:
         in_stock = [p for p in pool if (p.get("stock_quantity") is None
                                         or p["stock_quantity"] > 0)]
         pool = in_stock or pool
-        count = min(random.randint(MIN_ORDER_ITEMS, MAX_ORDER_ITEMS), len(pool))
+        # Orders 5-7 simulate grocery store rush hour
+        next_order_number = self.orders_started_today + 1
+
+        if 5 <= next_order_number <= 7:
+            minimum = RUSH_HOUR_MIN_ORDER_ITEMS
+            maximum = RUSH_HOUR_MAX_ORDER_ITEMS
+        else:
+            minimum = MIN_ORDER_ITEMS
+            maximum = MAX_ORDER_ITEMS
+
+        count = min(random.randint(minimum, maximum), len(pool))
 
         def roll():
             picks = random.sample(pool, count)

@@ -67,7 +67,7 @@ class HudPlaceholders:
         )
         draw_text(
             surface,
-            f"${self.state.earnings:.2f}",
+            f"{'-' if self.state.earnings < 0 else ''}${abs(self.state.earnings):.2f}",
             config.BODY_SIZE,
             (self.earnings_rect.centerx, self.earnings_rect.top + 60),
             config.TEXT,

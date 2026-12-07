@@ -41,6 +41,8 @@ class GameState:
         self.cart_open = False
         self.day = 1
         self.orders_started_today = 0
+        self.wallet = 0
+        self.reset_day_stats()
         self.reset_order()
 
     def change_screen(self, screen_name):
@@ -89,6 +91,8 @@ class GameState:
         # A new shopping session: build a fresh order, then it stays fixed.
         self.day = 1
         self.orders_started_today = 0
+        self.wallet = 0
+        self.reset_day_stats()
         self.reset_order()
         self._restock()
         self.generate_order()
@@ -120,6 +124,7 @@ class GameState:
             return
         self.day += 1
         self.orders_started_today = 0
+        self.reset_day_stats()
         self.play_again()
 
     # ----- R9: randomized order generation -----
@@ -448,7 +453,7 @@ class GameState:
             "penalty": penalty,
             "missing_units": self.missing_units,
             "extra_units": self.extra_units,
-            "earnings": max(0, payout + tip - penalty),
+            "earnings": payout + tip - penalty,
         }
 
     def result_summary(self):
@@ -466,7 +471,27 @@ class GameState:
             self._settled_result = self._compute_result()
             self.settled_earnings = self._settled_result["earnings"]
             self._order_settled = True
+            self._record_order_stats()
         return self.settled_earnings
+
+    def reset_day_stats(self):
+        self.day_orders_finished = 0    # every order that ended (checkout or timeout)
+        self.day_orders_completed = 0   # orders where every ordered item was collected
+        self.day_perfect_orders = 0     # orders with no missing or extra items
+        self.day_items_picked = 0       # units in the cart at the end of each order
+        self.day_earnings = 0
+
+    def _record_order_stats(self):
+        """Add one finished order to the wallet and the day's totals."""
+        result = self._settled_result
+        self.wallet += result["earnings"]
+        self.day_earnings += result["earnings"]
+        self.day_orders_finished += 1
+        if result["complete"]:
+            self.day_orders_completed += 1
+        if self.validate_cart()["matches"]:
+            self.day_perfect_orders += 1
+        self.day_items_picked += self.cart_count()
 
     # ----- early checkout -----
 

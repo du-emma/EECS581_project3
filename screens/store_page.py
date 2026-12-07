@@ -14,6 +14,8 @@ from data.aisles import AISLES
 from data.avatars import get_avatar
 from screens.base_screen import BaseScreen, draw_text
 
+def money(amount):
+    return f"-${abs(amount):.2f}" if amount < 0 else f"${amount:.2f}"
 
 class StorePage(BaseScreen):
     def __init__(self, state):
@@ -53,14 +55,15 @@ class StorePage(BaseScreen):
             result_action,
             lambda: setattr(self, "show_day_end", True),
         )
+        # CHANGED: moved down so they sit below the day summary numbers
         self.next_day_button = Button(
             "Continue to Next Day",
-            (center_x, config.HEIGHT // 2 - 35),
+            (center_x, config.HEIGHT // 2 + 140),
             self._next_day,
         )
         self.day_main_menu_button = Button(
             "Main Menu",
-            (center_x, config.HEIGHT // 2 + 35),
+            (center_x, config.HEIGHT // 2 + 210),
             lambda: self.state.change_screen(game_state.MENU),
         )
         self.expired_main_menu_button = Button(
@@ -134,8 +137,8 @@ class StorePage(BaseScreen):
                 surface, config.CARD_BORDER, popup_rect, width=3, border_radius=16
             )
             if self.show_day_end:
-                draw_text(surface, "No new orders today", config.HEADING_SIZE,
-                          (popup_rect.centerx, popup_rect.top + 110), config.ACCENT)
+                # CHANGED: real day summary instead of "No new orders today"
+                self._draw_day_summary(surface, popup_rect)
                 action_button = self.next_day_button
             else:
                 self._draw_results(surface, popup_rect)
@@ -164,6 +167,34 @@ class StorePage(BaseScreen):
     def _next_day(self):
         self.state.next_day()
         self.show_day_end = False
+
+    # NEW: the end-of-day summary
+    def _draw_day_summary(self, surface, popup):
+        s = self.state
+        draw_text(surface, f"Day {s.day} Summary", config.HEADING_SIZE,
+                  (popup.centerx, popup.top + 46), config.ACCENT)
+        draw_text(surface, "No new orders today", 26,
+                  (popup.centerx, popup.top + 84), config.TEXT_MUTED)
+
+        rows = [
+            ("Orders completed", f"{s.day_orders_completed} / {s.day_orders_finished}"),
+            ("Perfect orders", str(s.day_perfect_orders)),
+            ("Items picked", str(s.day_items_picked)),
+            ("Earned today", money(s.day_earnings)),
+        ]
+        left, right = popup.left + 40, popup.right - 40
+        y = popup.top + 130
+        font = pygame.font.Font(None, 32)
+        for label, value in rows:
+            surface.blit(font.render(label, True, config.TEXT), (left, y - 10))
+            image = font.render(value, True, config.TEXT)
+            surface.blit(image, image.get_rect(topright=(right, y - 10)))
+            y += 38
+        pygame.draw.line(surface, config.CARD_BORDER, (left, y), (right, y), 2)
+        big = pygame.font.Font(None, 42)
+        surface.blit(big.render("Wallet", True, config.ACCENT), (left, y + 12))
+        image = big.render(money(s.wallet), True, config.ACCENT)
+        surface.blit(image, image.get_rect(topright=(right, y + 12)))
 
     def _focused_aisle(self):
         focused_id = self.state.focused_aisle_id
@@ -213,7 +244,7 @@ class StorePage(BaseScreen):
         pygame.draw.line(surface, config.CARD_BORDER, (left, y), (right, y), 2)
         big = pygame.font.Font(None, 40)
         surface.blit(big.render("Total", True, config.ACCENT), (left, y + 12))
-        image = big.render(f"${result['earnings']:.2f}", True, config.ACCENT)
+        image = big.render(money(result['earnings']), True, config.ACCENT)
         surface.blit(image, image.get_rect(topright=(right, y + 12)))
 
     def _draw_order_result(self, surface, popup_rect):

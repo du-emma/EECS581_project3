@@ -138,7 +138,7 @@ class Checkout:
             y += 30
         draw_text(
             surface,
-            f"You would earn ${state.earnings:.2f}",
+            f"You would {'lose' if state.earnings < 0 else 'earn'} ${abs(state.earnings):.2f}",
             32,
             (rect.centerx, rect.bottom - 100),
             config.ACCENT,

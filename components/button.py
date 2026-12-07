@@ -4,6 +4,7 @@
 
 import pygame
 
+import audio
 import config
 
 
@@ -22,6 +23,7 @@ class Button:
             and event.button == 1
             and self.rect.collidepoint(event.pos)
         ):
+            audio.play_sfx("click")
             self.on_click()
 
     def draw(self, surface):

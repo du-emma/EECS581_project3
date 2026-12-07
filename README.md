@@ -23,6 +23,12 @@ Aisles and items are stored in a local SQLite file: `data/grocery.db`.
 py -3 -c "from data.items import get_all_items; print(len(get_all_items()), 'items')"
 ```
 
+## Music and sound effects
+
+`audio.py` watches the game state and plays music/sounds automatically, so screens don't need any audio code. Volume follows the Settings screen.
+
+All audio is synthesized from scratch by `tools/make_sounds.py` (no downloaded files). The generated `.wav` files are committed in `assets/music/` and `assets/sounds/`; only re-run the script (needs `pip install numpy`) if you change a sound.
+
 ## Sprint 1 ownership
 
 | Person | Files |

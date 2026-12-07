@@ -3,6 +3,7 @@
 
 import pygame
 
+import audio
 import config
 import game_state
 from game_state import GameState
@@ -53,6 +54,7 @@ def make_screen(state):
 
 
 def main():
+    audio.init()
     pygame.init()
     window = pygame.display.set_mode((config.WIDTH, config.HEIGHT))
     pygame.display.set_caption(config.TITLE)
@@ -61,6 +63,7 @@ def main():
     state = GameState()
     current_name = state.screen
     current = make_screen(state)
+    sound = audio.AudioDirector(state)
 
     while state.running:
         dt = clock.tick(config.FPS) / 1000
@@ -80,6 +83,7 @@ def main():
                 current = make_screen(state)
 
         current.update(dt)
+        sound.update(dt)
         current.draw(window)
         pygame.display.flip()
 

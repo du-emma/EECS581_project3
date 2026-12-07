@@ -100,6 +100,11 @@ class StorePage(BaseScreen):
             if event.key == pygame.K_RIGHT:
                 self.state.move_player(1)
                 return
+            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                aisle_id = self.state.focused_aisle_id
+                if aisle_id is not None:
+                    self.state.select_aisle(aisle_id)
+                return
 
         for aisle in self.aisles:
             if aisle.handle_event(event):

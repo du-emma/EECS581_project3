@@ -68,6 +68,13 @@ class StorePlayerMovementTests(unittest.TestCase):
             if aisle is not focused:
                 self.assertFalse(aisle.focused)
 
+    def test_enter_key_opens_the_focused_aisle(self):
+        self.store.handle_event(_key(pygame.K_RIGHT))
+        target = self.state.focused_aisle_id
+        self.store.handle_event(_key(pygame.K_RETURN))
+        self.assertEqual(self.state.screen, game_state.AISLE)
+        self.assertEqual(self.state.current_aisle_id, target)
+
 
 if __name__ == "__main__":
     unittest.main()
